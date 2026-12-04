@@ -1048,47 +1048,86 @@ var DEFS='<radialGradient id="q1"><stop offset="0" stop-color="#fff2c4"/><stop o
 function shell(){var o=document.createElement('div');o.id='cin';var svg=mk('svg',{viewBox:'0 0 360 640',preserveAspectRatio:'xMidYMid slice'},o);mk('defs',{},svg).innerHTML=DEFS;var st=document.createElement('style');st.textContent=CSS;o.appendChild(st);return {o:o,svg:svg}}
 function tail(S){mk('rect',{width:360,height:640,fill:'url(#q4)',style:'pointer-events:none'},S.svg);var k=document.createElement('div');k.id='cin-k';S.o.appendChild(k);var sub=document.createElement('div');sub.id='cin-sub';S.o.appendChild(sub);document.body.appendChild(S.o);S.k=k;S.sub=sub;requestAnimationFrame(function(){S.o.classList.add('on')})}
 function end(S,cb,stop){TM.forEach(clearTimeout);TM=[];try{if(stop)stop()}catch(e){}try{S.o.remove()}catch(e){}busy=false;cb()}
-// ---------- scene 1: the door opens
-function doorScene(){
- var S=shell(),svg=S.svg,i,d='';
- var Z=mk('g',{style:'transform-origin:180px 330px;transform:scale(1);transition:transform 6s cubic-bezier(.4,0,.6,1)'},svg);
- mk('rect',{width:360,height:640,fill:'url(#q6)'},Z);
- for(i=0;i<16;i++){d+='M0 '+(i*42)+'H360';for(var x=(i%2?0:30);x<360;x+=60)d+='M'+x+' '+(i*42)+'v42'}
- mk('path',{d:d,stroke:'#0a1430',opacity:.7,'stroke-width':1.2,fill:'none'},Z);
- // carved arch frame with voussoirs
- mk('path',{d:'M38 620V305Q38 150 180 82Q322 150 322 305V620Z',fill:'#222c48',stroke:'#8fa8e0','stroke-width':3},Z);
- for(i=1;i<14;i++){var an=Math.PI*(1-i/14),cx=180,cy=300,R1=112,R2=146;mk('path',{d:'M'+(cx+Math.cos(an)*R1*1.0).toFixed(1)+' '+(cy-Math.sin(an)*R1*1.55).toFixed(1)+'L'+(cx+Math.cos(an)*R2*1.05).toFixed(1)+' '+(cy-Math.sin(an)*R2*1.6).toFixed(1),stroke:'#8fa8e0',opacity:.55,'stroke-width':1.6},Z)}
- mk('path',{d:'M58 620V308Q58 172 180 108Q302 172 302 308V620Z',fill:'none',stroke:'#d09a3e','stroke-width':2.5},Z);
- // rosette above the arch
- var R=mk('g',{transform:'translate(180 58)'},Z);mk('circle',{r:22,fill:'#14203d',stroke:'#d09a3e','stroke-width':2},R);mk('path',{d:'M-15-15H15V15H-15ZM0-21L21 0 0 21-21 0Z',fill:'none',stroke:'#f3d28c','stroke-width':1.6},R);mk('circle',{r:4,fill:'#f3d28c'},R);
- // what is behind the door: warm light and faint depth
- var B=mk('g',{'clip-path':'url(#qcl)'},Z);
- mk('rect',{x:60,y:110,width:240,height:500,fill:'#0b0f1c'},B);
- var glow=mk('circle',{cx:180,cy:420,r:210,fill:'url(#q1)',style:'opacity:.15;transition:opacity 3.4s ease-in .9s'},B);
- for(i=1;i<5;i++){var s=1-i*.17;mk('path',{d:'M'+(180-100*s)+' 600V'+(330-20*i)+'Q'+(180-100*s)+' '+(210+10*i)+' 180 '+(170+14*i)+'Q'+(180+100*s)+' '+(210+10*i)+' '+(180+100*s)+' '+(330-20*i)+'V600',fill:'none',stroke:'#6f8ad0',opacity:.35,'stroke-width':2},B)}
- mk('rect',{x:60,y:560,width:240,height:60,fill:'#2a1a0e',opacity:.8},B);
- // door leaves
- function leaf(x0,x1,org,ring){var g=mk('g',{'clip-path':'url(#qcl)'},Z),l=mk('g',{style:'transform-origin:'+org+'px 400px;transform:scaleX(1);transition:transform 3.4s cubic-bezier(.55,0,.3,1) .9s'},g);
+// ---------- scene 1: the door opens (drawn on a canvas from pre-rendered layers: smooth on phones)
+var DSC=null,dsCbs=null;
+function shellC(){var o=document.createElement('div');o.id='cin';var cv=document.createElement('canvas');o.appendChild(cv);return {o:o,cv:cv}}
+function tailC(S){var v=document.createElement('div');v.style.cssText='position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 75% at 50% 50%,rgba(0,0,0,0) 45%,rgba(0,0,0,.85) 100%)';S.o.appendChild(v);var k=document.createElement('div');k.id='cin-k';S.o.appendChild(k);var sub=document.createElement('div');sub.id='cin-sub';S.o.appendChild(sub);document.body.appendChild(S.o);S.k=k;S.sub=sub;requestAnimationFrame(function(){S.o.classList.add('on')})}
+function bez(x1,y1,x2,y2){return function(t){if(t<=0)return 0;if(t>=1)return 1;var lo=0,hi=1,m=.5,i;for(i=0;i<22;i++){m=(lo+hi)/2;var s=3*(1-m)*(1-m)*m*x1+3*(1-m)*m*m*x2+m*m*m;if(s<t)lo=m;else hi=m}m=(lo+hi)/2;return 3*(1-m)*(1-m)*m*y1+3*(1-m)*m*m*y2+m*m*m}}
+var eZ=bez(.4,0,.6,1),eL=bez(.55,0,.3,1),eG=bez(.42,0,1,1);
+function dsDims(){var d=Math.min(window.devicePixelRatio||1,1.5),w=Math.max(1,window.innerWidth),h=Math.max(1,window.innerHeight);return {W:Math.round(w*d),H:Math.round(h*d)}}
+function dsSvg(vx,vy,vw,vh,K,fill){var r=document.createElementNS(NS,'svg');r.setAttribute('xmlns',NS);r.setAttribute('viewBox',vx+' '+vy+' '+vw+' '+vh);r.setAttribute('preserveAspectRatio','none');r.setAttribute('width',Math.ceil(vw*K));r.setAttribute('height',Math.ceil(vh*K));mk('defs',{},r).innerHTML=DEFS;fill(r);return new XMLSerializer().serializeToString(r)}
+function dsLoad(txt,cb){var im=new Image(),dn=false;function fin(c){if(dn)return;dn=true;cb(c)}
+ im.onload=function(){try{var c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0,c.width,c.height);fin(c)}catch(e){fin(null)}};
+ im.onerror=function(){fin(null)};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(txt)}
+function dsSpecs(){
+ function bg(r){var i,d='';
+  mk('rect',{width:360,height:640,fill:'url(#q6)'},r);
+  for(i=0;i<16;i++){d+='M0 '+(i*42)+'H360';for(var x=(i%2?0:30);x<360;x+=60)d+='M'+x+' '+(i*42)+'v42'}
+  mk('path',{d:d,stroke:'#0a1430',opacity:.7,'stroke-width':1.2,fill:'none'},r);
+  mk('path',{d:'M38 620V305Q38 150 180 82Q322 150 322 305V620Z',fill:'#222c48',stroke:'#8fa8e0','stroke-width':3},r);
+  for(i=1;i<14;i++){var an=Math.PI*(1-i/14),cx=180,cy=300,R1=112,R2=146;mk('path',{d:'M'+(cx+Math.cos(an)*R1*1.0).toFixed(1)+' '+(cy-Math.sin(an)*R1*1.55).toFixed(1)+'L'+(cx+Math.cos(an)*R2*1.05).toFixed(1)+' '+(cy-Math.sin(an)*R2*1.6).toFixed(1),stroke:'#8fa8e0',opacity:.55,'stroke-width':1.6},r)}
+  mk('path',{d:'M58 620V308Q58 172 180 108Q302 172 302 308V620Z',fill:'none',stroke:'#d09a3e','stroke-width':2.5},r);
+  var R=mk('g',{transform:'translate(180 58)'},r);mk('circle',{r:22,fill:'#14203d',stroke:'#d09a3e','stroke-width':2},R);mk('path',{d:'M-15-15H15V15H-15ZM0-21L21 0 0 21-21 0Z',fill:'none',stroke:'#f3d28c','stroke-width':1.6},R);mk('circle',{r:4,fill:'#f3d28c'},R);
+  var B=mk('g',{'clip-path':'url(#qcl)'},r);mk('rect',{x:60,y:110,width:240,height:500,fill:'#0b0f1c'},B);
+  mk('rect',{y:620,width:360,height:20,fill:'#120c06'},r)}
+ function glow(r){var B=mk('g',{'clip-path':'url(#qcl)'},r);mk('circle',{cx:180,cy:420,r:210,fill:'url(#q1)'},B)}
+ function inner(r){var B=mk('g',{'clip-path':'url(#qcl)'},r),i;
+  for(i=1;i<5;i++){var s=1-i*.17;mk('path',{d:'M'+(180-100*s)+' 600V'+(330-20*i)+'Q'+(180-100*s)+' '+(210+10*i)+' 180 '+(170+14*i)+'Q'+(180+100*s)+' '+(210+10*i)+' '+(180+100*s)+' '+(330-20*i)+'V600',fill:'none',stroke:'#6f8ad0',opacity:.35,'stroke-width':2},B)}
+  mk('rect',{x:60,y:560,width:240,height:60,fill:'#2a1a0e',opacity:.8},B)}
+ function leaf(x0,x1,ring){return function(r){var l=mk('g',{'clip-path':'url(#qcl)'},r);
   mk('rect',{x:x0,y:100,width:x1-x0,height:520,fill:'url(#q7)',stroke:'#1a1008','stroke-width':2},l);
-  for(var r=0;r<6;r++)mk('path',{d:'M'+x0+' '+(160+r*80)+'H'+x1,stroke:'#2a190b','stroke-width':2},l);
+  for(var a=0;a<6;a++)mk('path',{d:'M'+x0+' '+(160+a*80)+'H'+x1,stroke:'#2a190b','stroke-width':2},l);
   var cx=(x0+x1)/2;for(var r2=0;r2<4;r2++){var cy=215+r2*105;mk('path',{d:'M'+cx+' '+(cy-34)+'L'+(cx+34)+' '+cy+' '+cx+' '+(cy+34)+' '+(cx-34)+' '+cy+'Z',fill:'#4a2f17',stroke:'#c08a30','stroke-width':2},l);mk('circle',{cx:cx,cy:cy,r:5,fill:'#d09a3e'},l)}
   for(var q=0;q<9;q++){mk('circle',{cx:ring?x0+8:x1-8,cy:130+q*58,r:3.2,fill:'#b98a34'},l)}
-  mk('circle',{cx:ring?x1-20:x0+20,cy:400,r:13,fill:'none',stroke:'#e0b050','stroke-width':4},l);mk('circle',{cx:ring?x1-20:x0+20,cy:386,r:4,fill:'#e0b050'},l);return l}
- var L1=leaf(70,180,70,0),L2=leaf(180,290,290,1);
- // lamps at both sides
- [[18,250],[342,250]].forEach(function(p){mk('circle',{cx:p[0],cy:p[1],r:60,fill:'url(#q1)',class:'qgl',opacity:.55},Z);mk('path',{d:'M'+(p[0]-8)+' '+(p[1]-10)+'h16l-3 22h-10z',fill:'#b98a34',stroke:'#f3d28c'},Z);mk('path',{d:'M'+p[0]+' '+(p[1]+8)+'c-5-8-3-14 0-19 3 5 5 11 0 19z',fill:'#ffcf70'},Z)});
- mk('rect',{y:620,width:360,height:20,fill:'#120c06'},Z);
- tail(S);
- function go(buf){
-  try{if(buf){var a=A(),s=a.createBufferSource(),g=a.createGain();s.buffer=buf;g.gain.value=.95;s.connect(g);g.connect(a.destination);s.start(a.currentTime+.05)}}catch(e){}
-  at(30,function(){L1.style.transform='scaleX(.05)';L2.style.transform='scaleX(.05)';glow.style.opacity=1;Z.style.transform='scale(1.5)'});
+  mk('circle',{cx:ring?x1-20:x0+20,cy:400,r:13,fill:'none',stroke:'#e0b050','stroke-width':4},l);mk('circle',{cx:ring?x1-20:x0+20,cy:386,r:4,fill:'#e0b050'},l)}}
+ function lampG(r){mk('circle',{cx:0,cy:0,r:60,fill:'url(#q1)'},r)}
+ function lampB(r){mk('path',{d:'M-8 -10h16l-3 22h-10z',fill:'#b98a34',stroke:'#f3d28c'},r);mk('path',{d:'M0 8c-5-8-3-14 0-19 3 5 5 11 0 19z',fill:'#ffcf70'},r)}
+ return [['bg',0,0,360,640,bg],['gl',60,110,240,500,glow],['in',60,110,240,500,inner],['l1',68,98,114,524,leaf(70,180,0)],['l2',178,98,114,524,leaf(180,290,1)],['lg',-60,-60,120,120,lampG],['lb',-10,-14,20,28,lampB]]}
+function dsBuild(cb){var D=dsDims(),k=Math.max(D.W/360,D.H/640),K=Math.min(k*1.5,4),sp=dsSpecs(),out={},i=0;
+ function nxt(){if(i>=sp.length){cb({key:D.W+'x'+D.H,D:D,k:k,spr:out});return}
+  var s=sp[i++];dsLoad(dsSvg(s[1],s[2],s[3],s[4],K,s[5]),function(c){if(!c){cb(null);return}out[s[0]]=c;setTimeout(nxt,0)})}
+ nxt()}
+function dsPrep(cb){var D=dsDims(),key=D.W+'x'+D.H;
+ if(DSC&&DSC.key===key){cb(DSC);return}
+ if(dsCbs){dsCbs.push(cb);return}
+ dsCbs=[cb];dsBuild(function(r){DSC=r;var q=dsCbs;dsCbs=null;q.forEach(function(f){f(r)})})}
+function doorBuf(cb){var dn=false;function fin(b){if(dn)return;dn=true;cb(b)}
+ try{var a=A();if(!a){fin(null);return}if(window.DB){fin(window.DB);return}
+  var bin=atob(DOORB64),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  var pr=a.decodeAudioData(u.buffer,function(x){window.DB=x;fin(x)},function(){fin(null)});if(pr&&pr.catch)pr.catch(function(){fin(null)})}catch(e){fin(null)}}
+function doorScene(){
+ var S=shellC(),alive=true,raf=0,started=false,R=null,buf=null,audioOk=false,audioTO=false;
+ tailC(S);
+ function stop(){alive=false;try{cancelAnimationFrame(raf)}catch(e){}DSC=null}
+ function done(){end(S,function(){try{$i('go2').onclick()}catch(e){}},stop)}
+ function tryStart(){if(started||!R||!(audioOk||audioTO))return;started=true;run()}
+ function run(){
+  var W=R.D.W,H=R.D.H,k=R.k,ox=(W-360*k)/2,oy=(H-640*k)/2,sp=R.spr,P=[[18,250],[342,250]],t0=performance.now();
+  S.cv.width=W;S.cv.height=H;
+  var c=S.cv.getContext('2d',{alpha:false});
+  function draw(t){
+   var z=1+.5*eZ(t/6000),s=k*z,lp=eL((t-900)/3400),sx=1-.95*lp,ga=.15+.85*eG((t-900)/3400),u=(t%2400)/2400,tr=u<.5?u*2:(1-u)*2,pu=.8+.2*(tr*tr*(3-2*tr)),i;
+   c.globalAlpha=1;
+   c.setTransform(s,0,0,s,ox+180*k-180*s,oy+330*k-330*s);
+   c.drawImage(sp.bg,0,0,360,640);
+   c.globalAlpha=pu;for(i=0;i<2;i++)c.drawImage(sp.lg,P[i][0]-60,P[i][1]-60,120,120);
+   c.globalAlpha=ga;c.drawImage(sp.gl,60,110,240,500);
+   c.globalAlpha=1;c.drawImage(sp.in,60,110,240,500);
+   c.save();c.translate(70,0);c.scale(sx,1);c.translate(-70,0);c.drawImage(sp.l1,68,98,114,524);c.restore();
+   c.save();c.translate(290,0);c.scale(sx,1);c.translate(-290,0);c.drawImage(sp.l2,178,98,114,524);c.restore();
+   for(i=0;i<2;i++)c.drawImage(sp.lb,P[i][0]-10,P[i][1]-14,20,28)}
+  function frame(now){if(!alive)return;draw(Math.max(0,(now||performance.now())-t0));raf=requestAnimationFrame(frame)}
+  draw(0);
+  try{if(buf){var a=A(),s2=a.createBufferSource(),g=a.createGain();s2.buffer=buf;g.gain.value=.95;s2.connect(g);g.connect(a.destination);s2.start(a.currentTime+.05)}}catch(e){}
+  raf=requestAnimationFrame(function(n){t0=n||performance.now();frame(t0)});
   at(6200,function(){S.k.style.transition='opacity 1.4s ease-in';S.k.style.opacity=1});
-  at(7700,function(){end(S,function(){try{$i('go2').onclick()}catch(e){}})})}
- var fired=false;function once(b){if(fired)return;fired=true;go(b)}
- try{var a0=A();if(window.DB)once(window.DB);else{var bin=atob(DOORB64),u=new Uint8Array(bin.length);for(var i2=0;i2<bin.length;i2++)u[i2]=bin.charCodeAt(i2);
-  var pr=a0.decodeAudioData(u.buffer,function(x){window.DB=x;once(x)},function(){once(null)});if(pr&&pr.catch)pr.catch(function(){once(null)})}}catch(e){once(null)}
- at(2500,function(){once(null)})
+  at(7700,done)}
+ dsPrep(function(r){if(!r){if(!started){started=true;done()}return}R=r;tryStart()});
+ doorBuf(function(b){buf=b;audioOk=true;tryStart()});
+ at(1500,function(){audioTO=true;tryStart()});
+ at(6000,function(){if(!started){started=true;done()}})
 }
+(function(){var hd=document.getElementById('h-door');if(!hd)return;var pp=function(){setTimeout(function(){if(!busy)dsPrep(function(){})},500)};hd.addEventListener('click',pp);hd.addEventListener('keydown',pp)})();
 // ---------- scene 2: the hall of fountains
 function hallScene(done){
  var S=shell(),svg=S.svg;
